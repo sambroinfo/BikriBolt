@@ -93,6 +93,276 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "SiteMainContent": {
+      "title": "SiteMainContent",
+      "description": "CMS configuration for SAMGROVE storefront sections",
+      "type": "object",
+      "properties": {
+        "heroMeta1": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "heroMeta2": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "heroMeta3": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "heroTitle": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "heroSubtitle": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "heroPrimaryCta": { "type": "string", "minLength": 1, "maxLength": 48 },
+        "heroSecondaryCta": { "type": "string", "minLength": 1, "maxLength": 48 },
+        "perfKicker": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "perfTitle": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "perfSub": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "connectKicker": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "connectTitle": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "connectSub": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "compareKicker": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "compareTitle": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "compareSub": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "showcaseStages": { "type": "array", "maxItems": 4 },
+        "footerTagline": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "footerCopyright": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 200 }
+      },
+      "required": [
+        "heroMeta1",
+        "heroMeta2",
+        "heroMeta3",
+        "heroTitle",
+        "heroSubtitle",
+        "heroPrimaryCta",
+        "heroSecondaryCta",
+        "perfKicker",
+        "perfTitle",
+        "perfSub",
+        "connectKicker",
+        "connectTitle",
+        "connectSub",
+        "compareKicker",
+        "compareTitle",
+        "compareSub",
+        "showcaseStages",
+        "footerTagline",
+        "footerCopyright",
+        "updatedAt",
+        "updatedBy"
+      ]
+    },
+    "PaymentSettings": {
+      "title": "PaymentSettings",
+      "description": "Merchant payment gateway and wallet instructions",
+      "type": "object",
+      "properties": {
+        "currencySymbol": { "type": "string", "minLength": 1, "maxLength": 8 },
+        "shippingFee": { "type": "number" },
+        "cardGatewayEnabled": { "type": "boolean" },
+        "cardGatewayLabel": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "cardGatewayNote": { "type": "string", "minLength": 0, "maxLength": 300 },
+        "bankEnabled": { "type": "boolean" },
+        "bankName": { "type": "string", "minLength": 0, "maxLength": 120 },
+        "bankAccountName": { "type": "string", "minLength": 0, "maxLength": 120 },
+        "bankAccountNumber": { "type": "string", "minLength": 0, "maxLength": 80 },
+        "bankRoutingCode": { "type": "string", "minLength": 0, "maxLength": 80 },
+        "bankNote": { "type": "string", "minLength": 0, "maxLength": 300 },
+        "paypalEnabled": { "type": "boolean" },
+        "paypalEmail": { "type": "string", "minLength": 0, "maxLength": 200 },
+        "paypalNote": { "type": "string", "minLength": 0, "maxLength": 300 },
+        "bkashEnabled": { "type": "boolean" },
+        "bkashNumber": { "type": "string", "minLength": 0, "maxLength": 40 },
+        "bkashAccountType": { "type": "string", "minLength": 0, "maxLength": 40 },
+        "bkashNote": { "type": "string", "minLength": 0, "maxLength": 300 },
+        "nagadEnabled": { "type": "boolean" },
+        "nagadNumber": { "type": "string", "minLength": 0, "maxLength": 40 },
+        "nagadAccountType": { "type": "string", "minLength": 0, "maxLength": 40 },
+        "nagadNote": { "type": "string", "minLength": 0, "maxLength": 300 },
+        "codEnabled": { "type": "boolean" },
+        "codNote": { "type": "string", "minLength": 0, "maxLength": 300 },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 200 }
+      },
+      "required": [
+        "currencySymbol",
+        "shippingFee",
+        "cardGatewayEnabled",
+        "cardGatewayLabel",
+        "cardGatewayNote",
+        "bankEnabled",
+        "bankName",
+        "bankAccountName",
+        "bankAccountNumber",
+        "bankRoutingCode",
+        "bankNote",
+        "paypalEnabled",
+        "paypalEmail",
+        "paypalNote",
+        "bkashEnabled",
+        "bkashNumber",
+        "bkashAccountType",
+        "bkashNote",
+        "nagadEnabled",
+        "nagadNumber",
+        "nagadAccountType",
+        "nagadNote",
+        "codEnabled",
+        "codNote",
+        "updatedAt",
+        "updatedBy"
+      ]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Storefront hardware product managed by Catalog Managers and Super Admins",
+      "type": "object",
+      "properties": {
+        "sku": { "type": "string", "minLength": 1, "maxLength": 48 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "category": { "type": "string", "minLength": 2, "maxLength": 48 },
+        "tagline": { "type": "string", "minLength": 2, "maxLength": 320 },
+        "basePrice": { "type": "number" },
+        "stock": { "type": "integer" },
+        "imageKey": {
+          "type": "string",
+          "enum": ["hero-laptop", "chassis", "display", "ports", "portable", "thermal", "custom"]
+        },
+        "imageUrl": { "type": "string", "minLength": 0, "maxLength": 500 },
+        "featured": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["active", "draft", "archived"] },
+        "specs": { "type": "array", "maxItems": 12 },
+        "storageOptions": { "type": "array", "maxItems": 6 },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 200 }
+      },
+      "required": [
+        "sku",
+        "name",
+        "category",
+        "tagline",
+        "basePrice",
+        "stock",
+        "imageKey",
+        "imageUrl",
+        "featured",
+        "status",
+        "specs",
+        "storageOptions",
+        "updatedAt",
+        "updatedBy"
+      ]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Full e-commerce order with shipping and multi-gateway payment metadata",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "orderNumber": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "customerName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "customerEmail": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "customerPhone": { "type": "string", "minLength": 5, "maxLength": 40 },
+        "shippingAddress": { "type": "string", "minLength": 4, "maxLength": 240 },
+        "city": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "postalCode": { "type": "string", "minLength": 2, "maxLength": 32 },
+        "items": { "type": "array", "minItems": 1, "maxItems": 20 },
+        "subtotal": { "type": "number" },
+        "shippingFee": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["card_gateway", "bank_transfer", "paypal", "bkash", "nagad", "cod"]
+        },
+        "paymentDetails": { "type": "object" },
+        "paymentStatus": {
+          "type": "string",
+          "enum": ["pending", "submitted", "verified", "failed", "refunded"]
+        },
+        "orderStatus": {
+          "type": "string",
+          "enum": ["pending", "confirmed", "processing", "shipped", "delivered", "cancelled"]
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "orderNumber",
+        "customerName",
+        "customerEmail",
+        "customerPhone",
+        "shippingAddress",
+        "city",
+        "postalCode",
+        "items",
+        "subtotal",
+        "shippingFee",
+        "totalAmount",
+        "paymentMethod",
+        "paymentDetails",
+        "paymentStatus",
+        "orderStatus",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StaffRole": {
+      "title": "StaffRole",
+      "description": "Role-based access control assignment for Admin Dashboard staff",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": {
+          "type": "string",
+          "enum": ["super_admin", "content_manager", "catalog_manager", "order_manager", "viewer"]
+        },
+        "permissions": { "type": "array", "maxItems": 10 },
+        "grantedBy": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "inviteId": { "type": "string", "minLength": 0, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "email",
+        "displayName",
+        "role",
+        "permissions",
+        "grantedBy",
+        "inviteId",
+        "updatedAt"
+      ]
+    },
+    "RoleInvite": {
+      "title": "RoleInvite",
+      "description": "Email-based staff role invitation claimable upon verified sign-in",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "role": {
+          "type": "string",
+          "enum": ["content_manager", "catalog_manager", "order_manager", "viewer"]
+        },
+        "permissions": { "type": "array", "maxItems": 10 },
+        "status": { "type": "string", "enum": ["pending", "claimed", "revoked"] },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "email",
+        "role",
+        "permissions",
+        "status",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -103,6 +373,26 @@
     "/preorders/{orderId}": {
       "schema": { "$ref": "#/entities/Preorder" },
       "description": "Customer SAMGROVE hardware pre-order reservations"
+    },
+    "/site_content/{docId}": {
+      "schema": { "$ref": "#/entities/SiteMainContent" },
+      "description": "Publicly readable CMS content (main) and payment gateway settings (payments)"
+    },
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Storefront hardware product catalog"
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Multi-gateway e-commerce orders"
+    },
+    "/staff_roles/{userId}": {
+      "schema": { "$ref": "#/entities/StaffRole" },
+      "description": "Role & permission assignments for Admin Dashboard"
+    },
+    "/role_invites/{inviteId}": {
+      "schema": { "$ref": "#/entities/RoleInvite" },
+      "description": "Email invitations for staff roles"
     }
   }
 }

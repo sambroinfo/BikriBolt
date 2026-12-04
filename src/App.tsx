@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
@@ -8,9 +8,12 @@ import {
   collection,
   doc,
   getDoc,
+  onSnapshot,
+  query,
   serverTimestamp,
   setDoc,
   updateDoc,
+  where,
 } from 'firebase/firestore';
 import { initHeroCanvas } from './webgl/heroCanvas';
 import { initSpecsCanvas } from './webgl/specsCanvas';
@@ -25,71 +28,34 @@ import {
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { StudioLocatorMap } from './components/StudioLocatorMap';
 import { WorkspaceHub } from './components/WorkspaceHub';
+import { CheckoutModal, CheckoutBagItem } from './components/CheckoutModal';
+import { AdminDashboard } from './components/AdminDashboard';
+import {
+  BOOTSTRAP_ADMIN_EMAIL,
+  DEFAULT_PAYMENT_SETTINGS,
+  DEFAULT_PRODUCTS,
+  DEFAULT_SITE_CONTENT,
+  FINISH_META,
+  FinishId,
+  PaymentSettings,
+  PermissionKey,
+  ProductImageKey,
+  resolveProductImage,
+  ROLE_PRESETS,
+  RoleInviteDoc,
+  SiteMainContent,
+  StaffRoleDoc,
+  StaffRoleName,
+  StoreProduct,
+} from './types/store';
 
 import heroLaptopImg from './assets/images/samgrove_hero_laptop_1796307318854.jpg';
 import showcaseChassisImg from './assets/images/samgrove_showcase_chassis_1796307320155.jpg';
 import showcaseDisplayImg from './assets/images/samgrove_showcase_display_1796307323765.jpg';
 import showcasePortsImg from './assets/images/samgrove_showcase_ports_1796307321104.jpg';
-import showcasePortableImg from './assets/images/samgrove_showcase_portable_1796307321729.jpg';
 import thermalCoreImg from './assets/images/samgrove_thermal_core_1796307323112.jpg';
 
 gsap.registerPlugin(ScrollTrigger);
-
-type FinishId = 'obsidian' | 'silver' | 'cobalt';
-type ModelId = 'air-14' | 'pro-14' | 'studio-16';
-type StorageLabel = '1 TB NVMe' | '2 TB NVMe' | '4 TB NVMe';
-
-interface BagItem {
-  id: string;
-  modelName: string;
-  finish: FinishId;
-  specLabel: string;
-  price: number;
-  qty: number;
-}
-
-const FINISH_META: Record<FinishId, { name: string; dot: string }> = {
-  obsidian: { name: 'Obsidian Black', dot: '#11141B' },
-  silver: { name: 'Brushed Silver', dot: '#C5CDD9' },
-  cobalt: { name: 'Cobalt Slate', dot: '#2563EB' },
-};
-
-const STORAGE_OPTIONS: {
-  label: StorageLabel;
-  delta: number;
-  scale: number;
-}[] = [
-  { label: '1 TB NVMe', delta: 0, scale: 0.96 },
-  { label: '2 TB NVMe', delta: 250, scale: 1.0 },
-  { label: '4 TB NVMe', delta: 650, scale: 1.04 },
-];
-
-const SHOWCASE_STAGES = [
-  {
-    src: showcaseChassisImg,
-    alt: 'SAMGROVE laptop milled from matte obsidian black and brushed silver aluminum resting on honed slate',
-    title: 'CNC Obsidian Unibody',
-    sub: '11.4 mm aerospace-grade aluminum milled from a single billet',
-  },
-  {
-    src: showcaseDisplayImg,
-    alt: 'SAMGROVE ultra-thin laptop open on a dark anodized desk displaying crisp cobalt and silver visuals',
-    title: '120 Hz Tandem OLED',
-    sub: '3.4K edge-to-edge luminance with 1600 nits peak clarity',
-  },
-  {
-    src: showcasePortsImg,
-    alt: 'Macro close-up of SAMGROVE side chassis with Thunderbolt 4 ports, MagCharge, and SD Express slot',
-    title: 'Precision-Milled I/O',
-    sub: 'Dual Thunderbolt 4, MagCharge 140W, and full-speed UHS-II SD Express',
-  },
-  {
-    src: showcasePortableImg,
-    alt: 'Closed brushed aluminum and matte obsidian SAMGROVE laptop resting beside a dark travel sleeve',
-    title: '22-Hour Endurance',
-    sub: '1.18 kg featherweight chassis built to cross time zones without a charger',
-  },
-];
 
 const PERFORMANCE_SPECS = [
   {
@@ -121,76 +87,36 @@ const PORTS_SPECS = [
   { name: 'Wireless & Audio', val: 'Wi-Fi 7 · BT 5.4 · 3.5mm Studio' },
 ];
 
-const MODEL_TIERS: {
-  id: ModelId;
-  name: string;
-  basePrice: number;
-  tagline: string;
-  featured?: boolean;
-  specs: { label: string; value: string }[];
-}[] = [
-  {
-    id: 'air-14',
-    name: 'SAMGROVE Air 14',
-    basePrice: 1399,
-    tagline: 'Ultra-thin everyday mobility with fanless acoustic silence.',
-    specs: [
-      { label: 'Processor', value: 'S4 10-Core · 3nm' },
-      { label: 'Memory', value: '16 GB LPDDR5X' },
-      { label: 'Storage', value: '512 GB PCIe Gen 5' },
-      { label: 'Display', value: '14.2" 120 Hz OLED' },
-      { label: 'Battery', value: 'Up to 22 hours' },
-      { label: 'Thickness', value: '10.9 mm · 1.12 kg' },
-    ],
-  },
-  {
-    id: 'pro-14',
-    name: 'SAMGROVE Pro 14',
-    basePrice: 1999,
-    tagline: 'Balanced flagship power with vapor-chamber sustained speed.',
-    featured: true,
-    specs: [
-      { label: 'Processor', value: 'S4 Pro 14-Core' },
-      { label: 'Memory', value: '32 GB LPDDR5X' },
-      { label: 'Storage', value: '1 TB PCIe Gen 5' },
-      { label: 'Display', value: '14.2" 120 Hz Tandem OLED' },
-      { label: 'Battery', value: 'Up to 20 hours' },
-      { label: 'Thickness', value: '11.4 mm · 1.18 kg' },
-    ],
-  },
-  {
-    id: 'studio-16',
-    name: 'SAMGROVE Studio 16',
-    basePrice: 2699,
-    tagline: 'Workstation-grade neural compute and expansive 16-inch canvas.',
-    specs: [
-      { label: 'Processor', value: 'S4 Max 16-Core' },
-      { label: 'Memory', value: '64 GB LPDDR5X' },
-      { label: 'Storage', value: '2 TB PCIe Gen 5' },
-      { label: 'Display', value: '16.0" 120 Hz Tandem OLED' },
-      { label: 'Battery', value: 'Up to 18 hours' },
-      { label: 'Thickness', value: '12.6 mm · 1.48 kg' },
-    ],
-  },
-];
-
 export default function App() {
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
   const [finish, setFinish] = useState<FinishId>('obsidian');
-  const [selectedModelId, setSelectedModelId] = useState<ModelId>('pro-14');
-  const [storage, setStorage] = useState<StorageLabel>('1 TB NVMe');
+  const [siteContent, setSiteContent] = useState<SiteMainContent>(
+    DEFAULT_SITE_CONTENT
+  );
+  const [paymentSettings, setPaymentSettings] = useState<PaymentSettings>(
+    DEFAULT_PAYMENT_SETTINGS
+  );
+  const [catalogProducts, setCatalogProducts] =
+    useState<StoreProduct[]>(DEFAULT_PRODUCTS);
+  const [selectedModelId, setSelectedModelId] = useState<string>('pro-14');
+  const [storage, setStorage] = useState<string>('1 TB NVMe');
   const [activeStage, setActiveStage] = useState<number>(0);
   const [captionBlur, setCaptionBlur] = useState<boolean>(false);
   const [splitPct, setSplitPct] = useState<number>(50);
   const [splitAnimate, setSplitAnimate] = useState<boolean>(false);
-  const [bag, setBag] = useState<BagItem[]>([]);
+  const [bag, setBag] = useState<CheckoutBagItem[]>([]);
   const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
+  const [checkoutOpen, setCheckoutOpen] = useState<boolean>(false);
+  const [adminOpen, setAdminOpen] = useState<boolean>(false);
   const [checkedOut, setCheckedOut] = useState<boolean>(false);
   const [user, setUser] = useState<User | null>(null);
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [authReady, setAuthReady] = useState<boolean>(false);
   const [isLoggingIn, setIsLoggingIn] = useState<boolean>(false);
   const [mapsQuotaExceeded, setMapsQuotaExceeded] = useState<boolean>(false);
+
+  const [staffRoleDoc, setStaffRoleDoc] = useState<StaffRoleDoc | null>(null);
+  const [pendingInvites, setPendingInvites] = useState<RoleInviteDoc[]>([]);
 
   const heroCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const specsCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -235,6 +161,164 @@ export default function App() {
     );
     return () => unsub();
   }, []);
+
+  // Subscribe to public storefront CMS, Payment Settings, and Active Product Catalog
+  useEffect(() => {
+    const unsubMain = onSnapshot(
+      doc(db, 'site_content', 'main'),
+      (snap) => {
+        if (snap.exists()) {
+          const d = snap.data();
+          setSiteContent({
+            ...DEFAULT_SITE_CONTENT,
+            ...d,
+            showcaseStages: Array.isArray(d.showcaseStages) && d.showcaseStages.length > 0
+              ? d.showcaseStages
+              : DEFAULT_SITE_CONTENT.showcaseStages,
+          });
+        }
+      },
+      () => {
+        // Keep defaults if offline or unseeded
+      }
+    );
+
+    const unsubPayments = onSnapshot(
+      doc(db, 'site_content', 'payments'),
+      (snap) => {
+        if (snap.exists()) {
+          setPaymentSettings({
+            ...DEFAULT_PAYMENT_SETTINGS,
+            ...snap.data(),
+          });
+        }
+      },
+      () => {
+        // Keep defaults
+      }
+    );
+
+    const activeProductsQuery = query(
+      collection(db, 'products'),
+      where('status', '==', 'active')
+    );
+    const unsubProducts = onSnapshot(
+      activeProductsQuery,
+      (snap) => {
+        if (!snap.empty) {
+          const list: StoreProduct[] = snap.docs.map((d) => {
+            const data = d.data();
+            return {
+              id: d.id,
+              sku: String(data.sku ?? d.id),
+              name: String(data.name ?? ''),
+              category: String(data.category ?? 'Hardware'),
+              tagline: String(data.tagline ?? ''),
+              basePrice: Number(data.basePrice ?? 0),
+              stock: Number(data.stock ?? 0),
+              imageKey: (data.imageKey as ProductImageKey) || 'hero-laptop',
+              imageUrl: String(data.imageUrl ?? ''),
+              featured: Boolean(data.featured),
+              status: 'active',
+              specs: Array.isArray(data.specs) ? data.specs : [],
+              storageOptions: Array.isArray(data.storageOptions)
+                ? data.storageOptions
+                : [{ label: 'Standard', delta: 0, scale: 1 }],
+            };
+          });
+          list.sort((a, b) => a.basePrice - b.basePrice);
+          setCatalogProducts(list);
+        } else {
+          setCatalogProducts(DEFAULT_PRODUCTS);
+        }
+      },
+      () => {
+        setCatalogProducts(DEFAULT_PRODUCTS);
+      }
+    );
+
+    return () => {
+      unsubMain();
+      unsubPayments();
+      unsubProducts();
+    };
+  }, []);
+
+  // Subscribe to signed-in user's RBAC role and any pending email invites
+  useEffect(() => {
+    if (!authReady || !user) {
+      setStaffRoleDoc(null);
+      setPendingInvites([]);
+      return;
+    }
+
+    const unsubRole = onSnapshot(
+      doc(db, 'staff_roles', user.uid),
+      (snap) => {
+        if (snap.exists()) {
+          const data = snap.data();
+          setStaffRoleDoc({
+            id: snap.id,
+            uid: String(data.uid ?? snap.id),
+            email: String(data.email ?? ''),
+            displayName: String(data.displayName ?? ''),
+            role: (data.role as StaffRoleName) || 'viewer',
+            permissions: Array.isArray(data.permissions)
+              ? (data.permissions as PermissionKey[])
+              : [],
+            grantedBy: String(data.grantedBy ?? ''),
+            inviteId: String(data.inviteId ?? ''),
+            updatedAt: data.updatedAt ?? null,
+          });
+        } else {
+          setStaffRoleDoc(null);
+        }
+      },
+      () => {
+        setStaffRoleDoc(null);
+      }
+    );
+
+    const userEmail = (user.email || '').toLowerCase();
+    let unsubInvites = () => {};
+    if (userEmail && user.emailVerified) {
+      const inviteQuery = query(
+        collection(db, 'role_invites'),
+        where('email', '==', userEmail),
+        where('status', '==', 'pending')
+      );
+      unsubInvites = onSnapshot(
+        inviteQuery,
+        (snap) => {
+          const list: RoleInviteDoc[] = snap.docs.map((d) => {
+            const data = d.data();
+            return {
+              id: d.id,
+              email: String(data.email ?? ''),
+              role:
+                (data.role as Exclude<StaffRoleName, 'super_admin'>) ||
+                'viewer',
+              permissions: Array.isArray(data.permissions)
+                ? (data.permissions as PermissionKey[])
+                : [],
+              status: 'pending',
+              createdBy: String(data.createdBy ?? ''),
+              createdAt: data.createdAt ?? null,
+            };
+          });
+          setPendingInvites(list);
+        },
+        () => {
+          setPendingInvites([]);
+        }
+      );
+    }
+
+    return () => {
+      unsubRole();
+      unsubInvites();
+    };
+  }, [authReady, user]);
 
   useEffect(() => {
     const prefersReduced = window.matchMedia(
@@ -456,20 +540,84 @@ export default function App() {
     }
   };
 
-  const activeModel =
-    MODEL_TIERS.find((m) => m.id === selectedModelId) ?? MODEL_TIERS[1];
+  const activeModel = useMemo(
+    () =>
+      catalogProducts.find((m) => m.id === selectedModelId) ??
+      catalogProducts.find((m) => m.featured) ??
+      catalogProducts[0] ??
+      DEFAULT_PRODUCTS[1],
+    [catalogProducts, selectedModelId]
+  );
+
+  const activeStorageOptions =
+    activeModel.storageOptions.length > 0
+      ? activeModel.storageOptions
+      : [{ label: '1 TB NVMe', delta: 0, scale: 1.0 }];
+
   const activeStorage =
-    STORAGE_OPTIONS.find((s) => s.label === storage) ?? STORAGE_OPTIONS[0];
+    activeStorageOptions.find((s) => s.label === storage) ??
+    activeStorageOptions[0];
   const configuredPrice = activeModel.basePrice + activeStorage.delta;
 
+  useEffect(() => {
+    if (!activeStorageOptions.some((o) => o.label === storage)) {
+      setStorage(activeStorageOptions[0].label);
+    }
+  }, [activeModel.id]);
+
+  const isSuperAdmin = useMemo(() => {
+    if (!user || !user.emailVerified) return false;
+    return (
+      user.email?.toLowerCase() === BOOTSTRAP_ADMIN_EMAIL ||
+      staffRoleDoc?.role === 'super_admin'
+    );
+  }, [user, staffRoleDoc]);
+
+  const permissions = useMemo<PermissionKey[]>(() => {
+    if (isSuperAdmin) return ROLE_PRESETS.super_admin.permissions;
+    return staffRoleDoc?.permissions ?? [];
+  }, [isSuperAdmin, staffRoleDoc]);
+
+  const activeRoleLabel = useMemo(() => {
+    if (!user) return 'Guest';
+    if (user.email?.toLowerCase() === BOOTSTRAP_ADMIN_EMAIL && user.emailVerified) {
+      return 'Super Admin';
+    }
+    if (staffRoleDoc) {
+      return ROLE_PRESETS[staffRoleDoc.role]?.label || staffRoleDoc.role;
+    }
+    return 'Customer';
+  }, [user, staffRoleDoc]);
+
+  const hasAdminAccess = isSuperAdmin || permissions.length > 0;
+
+  const handleClaimInvite = async (invite: RoleInviteDoc) => {
+    if (!user || !user.email) return;
+    await setDoc(doc(db, 'staff_roles', user.uid), {
+      uid: user.uid,
+      email: user.email.toLowerCase(),
+      displayName: (user.displayName || user.email).slice(0, 120),
+      role: invite.role,
+      permissions: invite.permissions,
+      grantedBy: invite.createdBy,
+      inviteId: invite.id,
+      updatedAt: serverTimestamp(),
+    });
+    await updateDoc(doc(db, 'role_invites', invite.id), {
+      status: 'claimed',
+      updatedAt: serverTimestamp(),
+    });
+  };
+
   const addItemToBag = (
+    productId: string,
     modelName: string,
     itemFinish: FinishId,
     specLabel: string,
     itemPrice: number
   ) => {
     cancelPendingCheckout();
-    const key = `${modelName}-${itemFinish}-${specLabel}`;
+    const key = `${productId}-${itemFinish}-${specLabel}`;
     setBag((prev) => {
       const idx = prev.findIndex((item) => item.id === key);
       if (idx >= 0) {
@@ -481,6 +629,7 @@ export default function App() {
         ...prev,
         {
           id: key,
+          productId,
           modelName,
           finish: itemFinish,
           specLabel,
@@ -601,6 +750,13 @@ export default function App() {
 
   const totalQty = bag.reduce((sum, item) => sum + item.qty, 0);
   const totalPrice = bag.reduce((sum, item) => sum + item.price * item.qty, 0);
+  const currency = paymentSettings.currencySymbol || '$';
+  const resolvedStages =
+    siteContent.showcaseStages.length > 0
+      ? siteContent.showcaseStages
+      : DEFAULT_SITE_CONTENT.showcaseStages;
+  const activeShowcaseStage =
+    resolvedStages[activeStage] ?? resolvedStages[0];
 
   return (
     <>
@@ -659,6 +815,16 @@ export default function App() {
           </nav>
 
           <div className="header-actions">
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm header-admin-btn"
+              onClick={() => setAdminOpen(true)}
+            >
+              {pendingInvites.length > 0 && !hasAdminAccess
+                ? `Admin (${pendingInvites.length})`
+                : 'Admin'}
+            </button>
+
             <button
               type="button"
               className="icon-btn theme-toggle"
@@ -754,26 +920,22 @@ export default function App() {
           <div className="container hero-grid">
             <div className="hero-copy">
               <div className="hero-meta-line">
-                <span>11.4 mm Unibody</span>
+                <span>{siteContent.heroMeta1}</span>
                 <span aria-hidden="true">·</span>
-                <span>22-Hour Battery</span>
+                <span>{siteContent.heroMeta2}</span>
                 <span aria-hidden="true">·</span>
-                <span>S4 Max Silicon</span>
+                <span>{siteContent.heroMeta3}</span>
               </div>
 
-              <h1 className="hero-title">Precision beyond thin.</h1>
-              <p className="hero-sub">
-                Milled from matte obsidian aluminum and brushed silver alloy,
-                SAMGROVE delivers next-generation neural processing power and
-                all-day battery endurance in an ultra-thin 1.18 kg silhouette.
-              </p>
+              <h1 className="hero-title">{siteContent.heroTitle}</h1>
+              <p className="hero-sub">{siteContent.heroSubtitle}</p>
 
               <div className="hero-actions">
                 <a href="#compare" className="btn btn-primary magnetic-btn">
-                  Pre-Order Now
+                  {siteContent.heroPrimaryCta}
                 </a>
                 <a href="#performance" className="btn btn-ghost">
-                  Explore Specs
+                  {siteContent.heroSecondaryCta}
                   <svg
                     width="16"
                     height="16"
@@ -857,9 +1019,9 @@ export default function App() {
         <section id="showcase" ref={showcaseRef} className="showcase-pin">
           <div className="showcase-viewport" id="showcase-viewport">
             <div className="showcase-frames" id="showcase-frames">
-              {SHOWCASE_STAGES.map((stage, i) => (
+              {resolvedStages.map((stage, i) => (
                 <figure
-                  key={stage.title}
+                  key={`${stage.imageKey}-${i}`}
                   ref={(el: HTMLElement | null) => {
                     frameRefs.current[i] = el;
                   }}
@@ -867,7 +1029,7 @@ export default function App() {
                   data-index={i}
                 >
                   <img
-                    src={stage.src}
+                    src={resolveProductImage(stage.imageKey)}
                     alt={stage.alt}
                     className="showcase-img"
                     referrerPolicy="no-referrer"
@@ -882,10 +1044,10 @@ export default function App() {
                 id="showcase-caption"
               >
                 <h2 className="caption-title" id="caption-title">
-                  {SHOWCASE_STAGES[activeStage].title}
+                  {activeShowcaseStage.title}
                 </h2>
                 <p className="caption-sub" id="caption-sub">
-                  {SHOWCASE_STAGES[activeStage].sub}
+                  {activeShowcaseStage.sub}
                 </p>
               </div>
 
@@ -894,9 +1056,9 @@ export default function App() {
                 role="tablist"
                 aria-label="Showcase angles"
               >
-                {SHOWCASE_STAGES.map((stage, i) => (
+                {resolvedStages.map((stage, i) => (
                   <button
-                    key={stage.title}
+                    key={`${stage.title}-${i}`}
                     type="button"
                     role="tab"
                     aria-selected={activeStage === i}
@@ -914,13 +1076,9 @@ export default function App() {
         <section id="performance" className="bento-section">
           <div className="container">
             <div className="section-header-stack">
-              <span className="section-kicker">Performance Architecture</span>
-              <h2 className="section-title">Next-gen processing power.</h2>
-              <p className="section-sub">
-                Built around 3nm neural silicon, unified high-bandwidth memory,
-                and an ultra-fast 120 Hz Tandem OLED panel engineered for
-                sustained pro workloads.
-              </p>
+              <span className="section-kicker">{siteContent.perfKicker}</span>
+              <h2 className="section-title">{siteContent.perfTitle}</h2>
+              <p className="section-sub">{siteContent.perfSub}</p>
             </div>
 
             <div className="perf-specs-grid" ref={bentoGridRef}>
@@ -1093,13 +1251,9 @@ export default function App() {
             </div>
 
             <div className="thermal-copy">
-              <span className="section-kicker">Ports & Connectivity</span>
-              <h2 className="section-title">No dongles required.</h2>
-              <p className="section-sub">
-                Precision-milled side I/O pairs dual 40 Gbps Thunderbolt 4 ports
-                with magnetic 140W charging, full-speed SD Express, and Wi-Fi 7
-                wireless bandwidth.
-              </p>
+              <span className="section-kicker">{siteContent.connectKicker}</span>
+              <h2 className="section-title">{siteContent.connectTitle}</h2>
+              <p className="section-sub">{siteContent.connectSub}</p>
 
               <div
                 className="segmented-control"
@@ -1149,20 +1303,17 @@ export default function App() {
           </div>
         </section>
 
-        {/* SECTION 5: Model Comparison & Pre-Order Tiers */}
+        {/* SECTION 5: Dynamic Product Catalog & Comparison */}
         <section id="compare" className="compare-section">
           <div className="container">
             <div className="section-header-stack">
-              <span className="section-kicker">Lineup Comparison</span>
-              <h2 className="section-title">Choose your SAMGROVE.</h2>
-              <p className="section-sub">
-                Three precision configurations engineered for mobile creators,
-                software architects, and studio workloads.
-              </p>
+              <span className="section-kicker">{siteContent.compareKicker}</span>
+              <h2 className="section-title">{siteContent.compareTitle}</h2>
+              <p className="section-sub">{siteContent.compareSub}</p>
             </div>
 
             <div className="compare-grid">
-              {MODEL_TIERS.map((tier) => (
+              {catalogProducts.map((tier) => (
                 <article
                   key={tier.id}
                   className={`model-card${tier.featured ? ' is-featured' : ''}`}
@@ -1171,15 +1322,16 @@ export default function App() {
                     <div className="model-head">
                       <h3 className="model-name">{tier.name}</h3>
                       <span className="model-price">
-                        ${tier.basePrice.toLocaleString()}
+                        {currency}
+                        {tier.basePrice.toLocaleString()}
                       </span>
                     </div>
                     <p className="model-tagline">{tier.tagline}</p>
                   </div>
 
                   <div className="model-specs">
-                    {tier.specs.map((row) => (
-                      <div key={row.label} className="model-spec-row">
+                    {tier.specs.map((row, idx) => (
+                      <div key={`${row.label}-${idx}`} className="model-spec-row">
                         <span className="model-spec-key">{row.label}</span>
                         <span className="model-spec-val">{row.value}</span>
                       </div>
@@ -1191,17 +1343,21 @@ export default function App() {
                     className={`btn ${
                       tier.featured ? 'btn-primary' : 'btn-ghost'
                     } btn-full`}
+                    disabled={tier.stock <= 0}
                     onClick={() => {
                       setSelectedModelId(tier.id);
                       addItemToBag(
+                        tier.id,
                         tier.name,
                         finish,
-                        tier.specs[2].value,
+                        tier.storageOptions[0]?.label ||
+                          tier.specs[2]?.value ||
+                          'Standard',
                         tier.basePrice
                       );
                     }}
                   >
-                    Pre-Order Now
+                    {tier.stock <= 0 ? 'Out of Stock' : 'Add to Bag'}
                   </button>
                 </article>
               ))}
@@ -1215,15 +1371,18 @@ export default function App() {
             <div className="order-preview" id="order-preview">
               <div className="order-plinth" aria-hidden="true" />
               <img
-                src={heroLaptopImg}
-                alt="Configured SAMGROVE ultra-thin laptop preview"
+                src={resolveProductImage(
+                  activeModel.imageKey,
+                  activeModel.imageUrl
+                )}
+                alt={activeModel.name}
                 className="order-flask-img"
                 id="order-flask-img"
                 data-finish={finish}
                 referrerPolicy="no-referrer"
                 width={1200}
                 height={900}
-                style={{ transform: `scale(${activeStorage.scale})` }}
+                style={{ transform: `scale(${activeStorage.scale ?? 1})` }}
               />
             </div>
 
@@ -1231,18 +1390,19 @@ export default function App() {
               <span className="section-kicker">Custom Configuration</span>
               <h2 className="section-title">{activeModel.name}</h2>
               <p className="order-price" id="order-price">
-                ${configuredPrice.toLocaleString()}
+                {currency}
+                {configuredPrice.toLocaleString()}
               </p>
 
               <div className="config-group">
                 <span className="config-label">Model</span>
                 <div className="option-row">
-                  {MODEL_TIERS.map((tier) => (
+                  {catalogProducts.map((tier) => (
                     <button
                       key={tier.id}
                       type="button"
                       className={`pill-option${
-                        selectedModelId === tier.id ? ' is-active' : ''
+                        activeModel.id === tier.id ? ' is-active' : ''
                       }`}
                       onClick={() => setSelectedModelId(tier.id)}
                     >
@@ -1278,14 +1438,14 @@ export default function App() {
               </div>
 
               <div className="config-group">
-                <span className="config-label">PCIe Gen 5 Storage</span>
+                <span className="config-label">Configuration / Storage</span>
                 <div className="option-row" id="order-size-row">
-                  {STORAGE_OPTIONS.map((opt) => (
+                  {activeStorageOptions.map((opt) => (
                     <button
                       key={opt.label}
                       type="button"
                       className={`pill-option${
-                        storage === opt.label ? ' is-active' : ''
+                        activeStorage.label === opt.label ? ' is-active' : ''
                       }`}
                       onClick={() => setStorage(opt.label)}
                     >
@@ -1296,37 +1456,33 @@ export default function App() {
               </div>
 
               <div className="spec-list">
-                <div className="spec-row">
-                  <span className="spec-key">Architecture</span>
-                  <span className="spec-val">{activeModel.specs[0].value}</span>
-                </div>
-                <div className="spec-row">
-                  <span className="spec-key">Unified Memory</span>
-                  <span className="spec-val">{activeModel.specs[1].value}</span>
-                </div>
-                <div className="spec-row">
-                  <span className="spec-key">Display &amp; Endurance</span>
-                  <span className="spec-val">
-                    120 Hz OLED · {activeModel.specs[4].value}
-                  </span>
-                </div>
+                {activeModel.specs.slice(0, 3).map((row, idx) => (
+                  <div key={`${row.label}-${idx}`} className="spec-row">
+                    <span className="spec-key">{row.label}</span>
+                    <span className="spec-val">{row.value}</span>
+                  </div>
+                ))}
               </div>
 
               <button
                 type="button"
                 className="btn btn-primary btn-full magnetic-btn"
                 id="add-to-bag-btn"
+                disabled={activeModel.stock <= 0}
                 onClick={() =>
                   addItemToBag(
+                    activeModel.id,
                     activeModel.name,
                     finish,
-                    storage,
+                    activeStorage.label,
                     configuredPrice
                   )
                 }
               >
                 <span className="btn-label" id="add-to-bag-label">
-                  Pre-Order Now — ${configuredPrice.toLocaleString()}
+                  {activeModel.stock <= 0
+                    ? 'Currently Out of Stock'
+                    : `Add to Bag — ${currency}${configuredPrice.toLocaleString()}`}
                 </span>
               </button>
             </div>
@@ -1345,8 +1501,13 @@ export default function App() {
             isLoggingIn={isLoggingIn}
             activeModelName={activeModel.name}
             activeFinishLabel={FINISH_META[finish].name}
-            activeStorageLabel={storage}
+            activeStorageLabel={activeStorage.label}
             activePrice={configuredPrice}
+            currencySymbol={currency}
+            hasAdminAccess={hasAdminAccess}
+            activeRoleLabel={activeRoleLabel}
+            pendingInviteCount={pendingInvites.length}
+            onOpenAdmin={() => setAdminOpen(true)}
             onSignIn={handleSignIn}
             onSignOut={handleSignOut}
           />
@@ -1367,14 +1528,12 @@ export default function App() {
               referrerPolicy="no-referrer"
             />
           </a>
-          <span className="footer-tag">
-            Matte Obsidian · Brushed Aluminum · Electric Cobalt
-          </span>
-          <span className="footer-copy">© 2026 SAMGROVE Hardware</span>
+          <span className="footer-tag">{siteContent.footerTagline}</span>
+          <span className="footer-copy">{siteContent.footerCopyright}</span>
         </div>
       </footer>
 
-      {/* Slide-Over Pre-Order Bag Drawer */}
+      {/* Slide-Over Shopping & Pre-Order Bag Drawer */}
       <div
         className="drawer-backdrop"
         id="drawer-backdrop"
@@ -1391,13 +1550,13 @@ export default function App() {
       >
         <div className="drawer-header">
           <h2 id="drawer-title" className="drawer-title">
-            Pre-Order Bag
+            Shopping Bag
           </h2>
           <button
             type="button"
             className="icon-btn"
             id="drawer-close"
-            aria-label="Close pre-order bag"
+            aria-label="Close bag"
             onClick={() => setDrawerOpen(false)}
           >
             <svg
@@ -1442,14 +1601,14 @@ export default function App() {
                 referrerPolicy="no-referrer"
               />
             </div>
-            <p>Your pre-order bag is empty.</p>
+            <p>Your bag is empty.</p>
             <a
               href="#compare"
               className="btn btn-primary btn-sm"
               id="drawer-empty-cta"
               onClick={() => setDrawerOpen(false)}
             >
-              Compare Models
+              Browse Models
             </a>
           </div>
 
@@ -1466,7 +1625,8 @@ export default function App() {
                 <div className="bag-item-info">
                   <div className="bag-item-name">{item.modelName}</div>
                   <div className="bag-item-meta">
-                    {FINISH_META[item.finish].name} · {item.specLabel} · $
+                    {FINISH_META[item.finish].name} · {item.specLabel} ·{' '}
+                    {currency}
                     {item.price.toLocaleString()}
                   </div>
                   <div className="bag-qty-row">
@@ -1496,22 +1656,66 @@ export default function App() {
 
         <div className="drawer-footer" id="drawer-footer" hidden={bag.length === 0}>
           <div className="drawer-total-row">
-            <span>Total</span>
+            <span>Subtotal</span>
             <span className="drawer-total" id="drawer-total">
-              ${totalPrice.toLocaleString()}
+              {currency}
+              {totalPrice.toLocaleString()}
             </span>
           </div>
-          <button
-            type="button"
-            className="btn btn-primary btn-full"
-            id="checkout-btn"
-            disabled={checkedOut}
-            onClick={handleCheckout}
-          >
-            {checkedOut ? 'Pre-Order Reserved' : 'Confirm Pre-Order'}
-          </button>
+          <div className="drawer-footer-actions">
+            <button
+              type="button"
+              className="btn btn-primary btn-full"
+              id="checkout-btn"
+              onClick={() => {
+                setDrawerOpen(false);
+                setCheckoutOpen(true);
+              }}
+            >
+              Proceed to Checkout
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm btn-full"
+              disabled={checkedOut}
+              onClick={handleCheckout}
+            >
+              {checkedOut ? 'Pre-Order Reserved' : 'Save Quick Pre-Order Only'}
+            </button>
+          </div>
         </div>
       </aside>
+
+      <ErrorBoundary>
+        <CheckoutModal
+          open={checkoutOpen}
+          user={user}
+          isLoggingIn={isLoggingIn}
+          bag={bag}
+          paymentSettings={paymentSettings}
+          onSignIn={handleSignIn}
+          onClose={() => setCheckoutOpen(false)}
+          onOrderCompleted={() => setBag([])}
+        />
+      </ErrorBoundary>
+
+      <ErrorBoundary>
+        <AdminDashboard
+          open={adminOpen}
+          user={user}
+          isLoggingIn={isLoggingIn}
+          isSuperAdmin={isSuperAdmin}
+          permissions={permissions}
+          activeRoleLabel={activeRoleLabel}
+          pendingInvites={pendingInvites}
+          siteContent={siteContent}
+          paymentSettings={paymentSettings}
+          publicProducts={catalogProducts}
+          onClaimInvite={handleClaimInvite}
+          onSignIn={handleSignIn}
+          onClose={() => setAdminOpen(false)}
+        />
+      </ErrorBoundary>
     </>
   );
 }

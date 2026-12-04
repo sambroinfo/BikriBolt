@@ -16,6 +16,13 @@ import {
   OperationType,
   projectId,
 } from '../lib/firebase';
+import {
+  OrderStatus,
+  PAYMENT_METHOD_LABELS,
+  PaymentMethodId,
+  PaymentStatus,
+  StoreOrder,
+} from '../types/store';
 
 type WorkspaceTab =
   | 'drive'
@@ -54,6 +61,11 @@ interface WorkspaceHubProps {
   activeFinishLabel: string;
   activeStorageLabel: string;
   activePrice: number;
+  currencySymbol: string;
+  hasAdminAccess: boolean;
+  activeRoleLabel: string;
+  pendingInviteCount: number;
+  onOpenAdmin: () => void;
   onSignIn: () => Promise<void>;
   onSignOut: () => Promise<void>;
 }
@@ -137,10 +149,19 @@ export function WorkspaceHub({
   activeFinishLabel,
   activeStorageLabel,
   activePrice,
+  currencySymbol,
+  hasAdminAccess,
+  activeRoleLabel,
+  pendingInviteCount,
+  onOpenAdmin,
   onSignIn,
   onSignOut,
 }: WorkspaceHubProps) {
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('drive');
+  const [orderListMode, setOrderListMode] = useState<'orders' | 'preorders'>(
+    'orders'
+  );
+  const [orders, setOrders] = useState<StoreOrder[]>([]);
   const [preorders, setPreorders] = useState<SavedPreorder[]>([]);
   const [ordersLoading, setOrdersLoading] = useState(false);
   const [ordersError, setOrdersError] = useState<string | null>(null);
@@ -192,10 +213,11 @@ export function WorkspaceHub({
   );
   const [gmailBody, setGmailBody] = useState('');
 
-  // Subscribe to user's Firestore pre-orders once auth is ready
+  // Subscribe to user's Firestore orders and pre-orders once auth is ready
   useEffect(() => {
     if (!authReady || !user) {
       setPreorders([]);
+      setOrders([]);
       return;
     }
 
@@ -204,7 +226,7 @@ export function WorkspaceHub({
     const path = 'preorders';
     const q = query(collection(db, path), where('uid', '==', user.uid));
 
-    const unsub = onSnapshot(
+    const unsubPreorders = onSnapshot(
       q,
       (snapshot) => {
         const list: SavedPreorder[] = snapshot.docs.map((d) => {
@@ -237,7 +259,54 @@ export function WorkspaceHub({
       }
     );
 
-    return () => unsub();
+    const ordersPath = 'orders';
+    const oq = query(collection(db, ordersPath), where('uid', '==', user.uid));
+    const unsubOrders = onSnapshot(
+      oq,
+      (snapshot) => {
+        const list: StoreOrder[] = snapshot.docs.map((d) => {
+          const data = d.data();
+          return {
+            id: d.id,
+            uid: String(data.uid ?? ''),
+            orderNumber: String(data.orderNumber ?? d.id),
+            customerName: String(data.customerName ?? ''),
+            customerEmail: String(data.customerEmail ?? ''),
+            customerPhone: String(data.customerPhone ?? ''),
+            shippingAddress: String(data.shippingAddress ?? ''),
+            city: String(data.city ?? ''),
+            postalCode: String(data.postalCode ?? ''),
+            items: Array.isArray(data.items) ? data.items : [],
+            subtotal: Number(data.subtotal ?? 0),
+            shippingFee: Number(data.shippingFee ?? 0),
+            totalAmount: Number(data.totalAmount ?? 0),
+            paymentMethod:
+              (data.paymentMethod as PaymentMethodId) || 'card_gateway',
+            paymentDetails: data.paymentDetails || {},
+            paymentStatus: (data.paymentStatus as PaymentStatus) || 'pending',
+            orderStatus: (data.orderStatus as OrderStatus) || 'pending',
+            createdAt: data.createdAt ?? null,
+            updatedAt: data.updatedAt ?? null,
+          };
+        });
+        list.sort(
+          (a, b) => (b.createdAt?.seconds ?? 0) - (a.createdAt?.seconds ?? 0)
+        );
+        setOrders(list);
+      },
+      (error) => {
+        try {
+          handleFirestoreError(error, OperationType.LIST, ordersPath);
+        } catch {
+          // Logged structurally
+        }
+      }
+    );
+
+    return () => {
+      unsubPreorders();
+      unsubOrders();
+    };
   }, [authReady, user]);
 
   const runWithToken = useCallback(
@@ -781,6 +850,26 @@ export function WorkspaceHub({
     });
   };
 
+  const cancelEcommerceOrder = (order: StoreOrder) => {
+    setPendingConfirm({
+      title: `Cancel Order ${order.orderNumber}?`,
+      description: `Cancel this pending order (${currencySymbol}${order.totalAmount.toLocaleString()})?`,
+      confirmLabel: 'Cancel Order',
+      danger: true,
+      onConfirm: async () => {
+        const path = `orders/${order.id}`;
+        try {
+          await updateDoc(doc(db, 'orders', order.id), {
+            orderStatus: 'cancelled',
+            updatedAt: serverTimestamp(),
+          });
+        } catch (err) {
+          handleFirestoreError(err, OperationType.UPDATE, path);
+        }
+      },
+    });
+  };
+
   // Firestore Pre-Order actions (with user confirmation)
   const cancelSavedOrder = (order: SavedPreorder) => {
     setPendingConfirm({
@@ -853,8 +942,21 @@ export function WorkspaceHub({
                 <span className="workspace-user-name">
                   {user.displayName || 'SAMGROVE Member'}
                 </span>
-                <span className="workspace-user-email">{user.email}</span>
+                <span className="workspace-user-email">
+                  {user.email} · {activeRoleLabel}
+                </span>
               </div>
+              {(hasAdminAccess || pendingInviteCount > 0) && (
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={onOpenAdmin}
+                >
+                  {pendingInviteCount > 0 && !hasAdminAccess
+                    ? `Accept Role (${pendingInviteCount})`
+                    : 'Admin Console'}
+                </button>
+              )}
               <button
                 type="button"
                 className="btn btn-ghost btn-sm"
@@ -907,26 +1009,81 @@ export function WorkspaceHub({
         </div>
 
         <div className="workspace-grid">
-          {/* Left Column: Cloud Pre-Orders (Firestore) */}
+          {/* Left Column: E-Commerce Orders & Saved Pre-Orders (Firestore) */}
           <div className="workspace-card">
             <div className="workspace-card-head">
-              <h3 className="workspace-panel-title">Saved Pre-Orders</h3>
-              <span className="workspace-count">{preorders.length}</span>
+              <div className="workspace-mode-switch" role="tablist" aria-label="Order History">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={orderListMode === 'orders'}
+                  className={`seg-btn${orderListMode === 'orders' ? ' is-active' : ''}`}
+                  onClick={() => setOrderListMode('orders')}
+                >
+                  Orders ({orders.length})
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={orderListMode === 'preorders'}
+                  className={`seg-btn${orderListMode === 'preorders' ? ' is-active' : ''}`}
+                  onClick={() => setOrderListMode('preorders')}
+                >
+                  Pre-Orders ({preorders.length})
+                </button>
+              </div>
             </div>
 
             {!user ? (
               <p className="workspace-muted">
-                Sign in with Google to view and manage your saved SAMGROVE
-                hardware reservations.
+                Sign in with Google to view your SAMGROVE orders, gateway
+                verification statuses, and saved reservations.
               </p>
+            ) : orderListMode === 'orders' ? (
+              orders.length === 0 ? (
+                <p className="workspace-muted">
+                  No completed checkout orders yet. Add hardware to your bag and
+                  select Card, Bank Transfer, PayPal, bKash, Nagad, or COD.
+                </p>
+              ) : (
+                <div className="workspace-list">
+                  {orders.map((order) => (
+                    <div key={order.id} className="saved-order-row">
+                      <div>
+                        <div className="saved-order-title">
+                          {order.orderNumber} · {currencySymbol}
+                          {order.totalAmount.toLocaleString()}
+                        </div>
+                        <div className="saved-order-meta">
+                          {PAYMENT_METHOD_LABELS[order.paymentMethod]}
+                          {order.paymentDetails.referenceId
+                            ? ` · Ref: ${order.paymentDetails.referenceId}`
+                            : ''}{' '}
+                          · Pay: {order.paymentStatus} · Order: {order.orderStatus}
+                        </div>
+                      </div>
+                      <div className="saved-order-actions">
+                        {order.orderStatus === 'pending' && (
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            onClick={() => cancelEcommerceOrder(order)}
+                          >
+                            Cancel
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )
             ) : ordersLoading ? (
               <p className="workspace-muted">Loading reservations...</p>
             ) : ordersError ? (
               <p className="workspace-error-text">{ordersError}</p>
             ) : preorders.length === 0 ? (
               <p className="workspace-muted">
-                No saved pre-orders yet. Confirm a configuration in your Pre-Order
-                Bag to persist it here.
+                No saved pre-orders yet.
               </p>
             ) : (
               <div className="workspace-list">
