@@ -1834,3 +1834,240 @@ a {
   }
 }
 
+/* Google Maps Platform Quota Warning Banner */
+.gmp-quota-banner {
+  position: sticky;
+  top: 0;
+  z-index: 65;
+  background: #fffbeb;
+  border-bottom: 1px solid #fde68a;
+  color: #78350f;
+  padding: 10px 16px;
+  font-size: 13px;
+  text-align: center;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
+}
+
+.gmp-quota-link {
+  color: #451a03;
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+/* SECTION: Studio & Service Locator Map */
+.studios-section {
+  padding-block: clamp(72px, 10vw, 128px);
+  border-top: 1px solid var(--border);
+}
+
+.studios-layout {
+  display: grid;
+  grid-template-columns: 0.92fr 1.08fr;
+  gap: 20px;
+  align-items: stretch;
+}
+
+.studios-sidebar {
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.studios-search-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.studios-search-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.studios-inline-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.studios-autocomplete-list {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 20;
+  list-style: none;
+  background: var(--surface-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-tinted);
+  overflow: hidden;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.studios-autocomplete-item {
+  width: 100%;
+  text-align: left;
+  padding: 10px 14px;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 14px;
+  cursor: pointer;
+  border-bottom: 1px solid var(--border);
+  transition: background-color 140ms var(--ease-out);
+}
+
+.studios-autocomplete-item:hover {
+  background: var(--accent-soft);
+}
+
+.studios-control-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.studios-control-label {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.studios-pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.studios-pill {
+  padding: 8px 13px;
+  font-size: 13.5px;
+}
+
+.studios-results-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.studio-result-card {
+  width: 100%;
+  text-align: left;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transition: border-color 160ms var(--ease-out), background-color 160ms var(--ease-out);
+}
+
+.studio-result-card:hover,
+.studio-result-card.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.studio-result-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.studio-result-name {
+  font-weight: 700;
+  font-size: 14.5px;
+  color: var(--text-primary);
+}
+
+.studio-result-rating {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 12.5px;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.studio-result-addr {
+  font-size: 13px;
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+
+.studios-map-frame {
+  width: 100%;
+  height: 520px;
+  border-radius: var(--radius-card);
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+}
+
+.studios-map-fallback {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  text-align: center;
+}
+
+.map-infowindow {
+  color: #0b0e14;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-family: var(--font-sans);
+}
+
+.map-infowindow-title {
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.map-infowindow-addr {
+  font-size: 12.5px;
+  color: #475263;
+}
+
+.map-infowindow-meta {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: #475263;
+  text-transform: capitalize;
+}
+
+.map-infowindow-link {
+  margin-top: 4px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #1d4ed8;
+  text-decoration: underline;
+}
+
+@media (max-width: 960px) {
+  .studios-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .studios-map-frame {
+    height: 360px;
+  }
+}
+

@@ -23,6 +23,7 @@ import {
   OperationType,
 } from './lib/firebase';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { StudioLocatorMap } from './components/StudioLocatorMap';
 import { WorkspaceHub } from './components/WorkspaceHub';
 
 import heroLaptopImg from './assets/images/samgrove_hero_laptop_1796307318854.jpg';
@@ -189,6 +190,7 @@ export default function App() {
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [authReady, setAuthReady] = useState<boolean>(false);
   const [isLoggingIn, setIsLoggingIn] = useState<boolean>(false);
+  const [mapsQuotaExceeded, setMapsQuotaExceeded] = useState<boolean>(false);
 
   const heroCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const specsCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -207,6 +209,16 @@ export default function App() {
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
+
+  useEffect(() => {
+    const onQuotaExceeded = () => {
+      setMapsQuotaExceeded(true);
+    };
+    window.addEventListener('gmp-quota-exceeded', onQuotaExceeded);
+    return () => {
+      window.removeEventListener('gmp-quota-exceeded', onQuotaExceeded);
+    };
+  }, []);
 
   useEffect(() => {
     const unsub = initAuth(
@@ -527,7 +539,15 @@ export default function App() {
         }
       }
     } catch (err) {
-      console.error('Sign in failed:', err);
+      const code = (err as { code?: string } | null)?.code;
+      const msg = err instanceof Error ? err.message : String(err);
+      if (
+        code !== 'auth/popup-closed-by-user' &&
+        code !== 'auth/cancelled-popup-request' &&
+        !msg.startsWith('{"error":')
+      ) {
+        console.error('Sign in failed:', err);
+      }
     } finally {
       setIsLoggingIn(false);
     }
@@ -586,6 +606,23 @@ export default function App() {
     <>
       <div className="grain-overlay" aria-hidden="true" />
 
+      {mapsQuotaExceeded && (
+        <div className="gmp-quota-banner" role="status">
+          <span>
+            Google Maps Platform quota reached. If you are the app owner, visit{' '}
+            <a
+              href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="gmp-quota-link"
+            >
+              maps developer site
+            </a>{' '}
+            for instructions to update your account.
+          </span>
+        </div>
+      )}
+
       <header className="site-header" id="site-header">
         <div className="container header-inner">
           <a href="#hero" className="brand-lockup" aria-label="SAMGROVE Home">
@@ -612,6 +649,9 @@ export default function App() {
             </a>
             <a href="#compare" className="nav-link">
               Models
+            </a>
+            <a href="#studios" className="nav-link">
+              Studios
             </a>
             <a href="#workspace" className="nav-link">
               Workspace
@@ -1292,6 +1332,10 @@ export default function App() {
             </div>
           </div>
         </section>
+
+        <ErrorBoundary>
+          <StudioLocatorMap theme={theme} />
+        </ErrorBoundary>
 
         <ErrorBoundary>
           <WorkspaceHub

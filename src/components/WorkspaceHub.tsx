@@ -17,7 +17,14 @@ import {
   projectId,
 } from '../lib/firebase';
 
-type WorkspaceTab = 'drive' | 'calendar' | 'tasks' | 'meet' | 'chat' | 'forms';
+type WorkspaceTab =
+  | 'drive'
+  | 'gmail'
+  | 'calendar'
+  | 'tasks'
+  | 'meet'
+  | 'chat'
+  | 'forms';
 
 interface SavedPreorder {
   id: string;
@@ -97,6 +104,30 @@ interface FormSummary {
   responseCount: number;
 }
 
+interface GmailMessageItem {
+  id: string;
+  subject: string;
+  from: string;
+  date: string;
+  snippet: string;
+}
+
+function encodeBase64UrlUtf8(input: string): string {
+  const bytes = new TextEncoder().encode(input);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 1) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary)
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+}
+
+function sanitizeHeaderValue(value: string): string {
+  return value.replace(/[\r\n]+/g, ' ').trim();
+}
+
 export function WorkspaceHub({
   user,
   accessToken,
@@ -152,6 +183,14 @@ export function WorkspaceHub({
   // Forms state
   const [formIdInput, setFormIdInput] = useState('');
   const [formSummary, setFormSummary] = useState<FormSummary | null>(null);
+
+  // Gmail state
+  const [gmailMessages, setGmailMessages] = useState<GmailMessageItem[]>([]);
+  const [gmailTo, setGmailTo] = useState('');
+  const [gmailSubject, setGmailSubject] = useState(
+    `SAMGROVE Spec Inquiry — ${activeModelName}`
+  );
+  const [gmailBody, setGmailBody] = useState('');
 
   // Subscribe to user's Firestore pre-orders once auth is ready
   useEffect(() => {
@@ -607,6 +646,141 @@ export function WorkspaceHub({
     });
   };
 
+  // Gmail handlers
+  const loadGmailMessages = useCallback(async () => {
+    await runWithToken(async (token) => {
+      const listRes = await fetch(
+        'https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=6',
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      const listData = await listRes.json();
+      if (!listRes.ok) {
+        throw new Error(
+          listData.error?.message || 'Failed to load Gmail messages.'
+        );
+      }
+
+      const refs: { id: string }[] = listData.messages ?? [];
+      if (refs.length === 0) {
+        setGmailMessages([]);
+        return;
+      }
+
+      const details = await Promise.all(
+        refs.map(async (ref) => {
+          const detailRes = await fetch(
+            `https://gmail.googleapis.com/gmail/v1/users/me/messages/${encodeURIComponent(ref.id)}?format=metadata&metadataHeaders=Subject&metadataHeaders=From&metadataHeaders=Date`,
+            { headers: { Authorization: `Bearer ${token}` } }
+          );
+          const detailData = await detailRes.json();
+          if (!detailRes.ok) {
+            throw new Error(
+              detailData.error?.message || 'Failed to fetch message metadata.'
+            );
+          }
+          const headers: { name?: string; value?: string }[] =
+            detailData.payload?.headers ?? [];
+          const findHeader = (name: string) =>
+            headers.find(
+              (h) => h.name?.toLowerCase() === name.toLowerCase()
+            )?.value || '';
+          return {
+            id: String(detailData.id || ref.id),
+            subject: findHeader('Subject') || '(No Subject)',
+            from: findHeader('From') || 'Unknown sender',
+            date: findHeader('Date') || '',
+            snippet: String(detailData.snippet || ''),
+          };
+        })
+      );
+
+      setGmailMessages(details);
+    });
+  }, [runWithToken]);
+
+  const sendGmailMessage = () => {
+    const cleanTo = sanitizeHeaderValue(gmailTo);
+    const cleanSubject =
+      sanitizeHeaderValue(gmailSubject) || `SAMGROVE ${activeModelName}`;
+    const bodyText =
+      gmailBody.trim() ||
+      `SAMGROVE Hardware Summary:\nModel: ${activeModelName}\nFinish: ${activeFinishLabel}\nStorage: ${activeStorageLabel}\nConfigured Price: $${activePrice.toLocaleString()}`;
+
+    if (!cleanTo || !cleanTo.includes('@')) {
+      setApiError('Enter a valid recipient email address.');
+      return;
+    }
+
+    setPendingConfirm({
+      title: 'Send Email via Gmail?',
+      description: `Send "${cleanSubject}" to ${cleanTo} from your Gmail account?`,
+      confirmLabel: 'Send Email',
+      onConfirm: async () => {
+        await runWithToken(async (token) => {
+          const rawMime = [
+            `To: ${cleanTo}`,
+            `Subject: ${cleanSubject}`,
+            'Content-Type: text/plain; charset=UTF-8',
+            'MIME-Version: 1.0',
+            '',
+            bodyText,
+          ].join('\r\n');
+
+          const res = await fetch(
+            'https://gmail.googleapis.com/gmail/v1/users/me/messages/send',
+            {
+              method: 'POST',
+              headers: {
+                Authorization: `Bearer ${token}`,
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({
+                raw: encodeBase64UrlUtf8(rawMime),
+              }),
+            }
+          );
+          const data = await res.json();
+          if (!res.ok) {
+            throw new Error(
+              data.error?.message || 'Failed to send Gmail message.'
+            );
+          }
+          setGmailBody('');
+          setApiNotice(`Email sent to ${cleanTo}.`);
+          await loadGmailMessages();
+        });
+      },
+    });
+  };
+
+  const trashGmailMessage = (msg: GmailMessageItem) => {
+    setPendingConfirm({
+      title: 'Move Email to Trash?',
+      description: `Move "${msg.subject}" from ${msg.from} to your Gmail Trash?`,
+      confirmLabel: 'Move to Trash',
+      danger: true,
+      onConfirm: async () => {
+        await runWithToken(async (token) => {
+          const res = await fetch(
+            `https://gmail.googleapis.com/gmail/v1/users/me/messages/${encodeURIComponent(msg.id)}/trash`,
+            {
+              method: 'POST',
+              headers: { Authorization: `Bearer ${token}` },
+            }
+          );
+          const data = await res.json();
+          if (!res.ok) {
+            throw new Error(
+              data.error?.message || 'Failed to move message to Trash.'
+            );
+          }
+          setApiNotice(`Moved "${msg.subject}" to Trash.`);
+          setGmailMessages((prev) => prev.filter((item) => item.id !== msg.id));
+        });
+      },
+    });
+  };
+
   // Firestore Pre-Order actions (with user confirmation)
   const cancelSavedOrder = (order: SavedPreorder) => {
     setPendingConfirm({
@@ -668,8 +842,8 @@ export function WorkspaceHub({
             <h2 className="section-title">Workspace &amp; Order Sync.</h2>
             <p className="section-sub">
               Sign in with Google to save SAMGROVE hardware pre-orders across
-              sessions and connect Drive, Calendar, Tasks, Meet, Chat, and
-              Forms.
+              sessions and connect Drive, Gmail, Calendar, Tasks, Meet, Chat,
+              and Forms.
             </p>
           </div>
 
@@ -797,6 +971,7 @@ export function WorkspaceHub({
               {(
                 [
                   ['drive', 'Drive'],
+                  ['gmail', 'Gmail'],
                   ['calendar', 'Calendar'],
                   ['tasks', 'Tasks'],
                   ['meet', 'Meet'],
@@ -826,7 +1001,7 @@ export function WorkspaceHub({
                 <p className="workspace-muted">
                   {user
                     ? 'Reconnect Google to grant Workspace access for this session.'
-                    : 'Sign in with Google to interact with Drive, Calendar, Tasks, Meet, Chat, and Forms.'}
+                    : 'Sign in with Google to interact with Drive, Gmail, Calendar, Tasks, Meet, Chat, and Forms.'}
                 </p>
                 <button
                   type="button"
@@ -906,6 +1081,86 @@ export function WorkspaceHub({
                                 Open
                               </a>
                             )}
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {activeTab === 'gmail' && (
+                  <div className="workspace-tool">
+                    <div className="workspace-tool-actions">
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        disabled={apiBusy}
+                        onClick={() => void loadGmailMessages()}
+                      >
+                        {apiBusy ? 'Loading...' : 'Refresh Inbox'}
+                      </button>
+                    </div>
+                    <div className="workspace-input-row">
+                      <input
+                        type="email"
+                        className="workspace-input"
+                        placeholder="Recipient email..."
+                        value={gmailTo}
+                        onChange={(e) => setGmailTo(e.target.value)}
+                        aria-label="Recipient email address"
+                      />
+                      <input
+                        type="text"
+                        className="workspace-input"
+                        placeholder="Subject..."
+                        value={gmailSubject}
+                        onChange={(e) => setGmailSubject(e.target.value)}
+                        aria-label="Email subject"
+                      />
+                    </div>
+                    <div className="workspace-input-row">
+                      <input
+                        type="text"
+                        className="workspace-input"
+                        placeholder={`Optional note (defaults to ${activeModelName} spec summary)...`}
+                        value={gmailBody}
+                        onChange={(e) => setGmailBody(e.target.value)}
+                        aria-label="Email body"
+                      />
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        disabled={apiBusy || !gmailTo.trim()}
+                        onClick={sendGmailMessage}
+                      >
+                        Send Email
+                      </button>
+                    </div>
+                    <div className="workspace-list">
+                      {gmailMessages.length === 0 ? (
+                        <p className="workspace-muted">
+                          Click Refresh Inbox to view your recent Gmail messages
+                          or compose a hardware spec note above.
+                        </p>
+                      ) : (
+                        gmailMessages.map((msg) => (
+                          <div key={msg.id} className="workspace-item-row">
+                            <div>
+                              <div className="workspace-item-title">
+                                {msg.subject}
+                              </div>
+                              <div className="workspace-item-meta">
+                                {msg.from}
+                                {msg.snippet ? ` · ${msg.snippet.slice(0, 72)}` : ''}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              onClick={() => trashGmailMessage(msg)}
+                            >
+                              Trash
+                            </button>
                           </div>
                         ))
                       )}
