@@ -1,0 +1,8 @@
+{
+  "name": "Laptop Landing Page",
+  "description": "E-commerce landing page for a Laptops brand with immersive photography",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

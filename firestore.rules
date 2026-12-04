@@ -1,0 +1,133 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidFinish(val) {
+      return val is string && val in ['obsidian', 'silver', 'cobalt'];
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'preferredFinish', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'preferredFinish', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && isValidFinish(data.preferredFinish)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPreorder(data) {
+      return data.keys().hasAll([
+          'uid',
+          'customerEmail',
+          'modelName',
+          'finish',
+          'specLabel',
+          'qty',
+          'totalAmount',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'customerEmail',
+          'modelName',
+          'finish',
+          'specLabel',
+          'qty',
+          'totalAmount',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.customerEmail is string && data.customerEmail.size() >= 3 && data.customerEmail.size() <= 200
+        && data.modelName is string && data.modelName.size() >= 3 && data.modelName.size() <= 64
+        && isValidFinish(data.finish)
+        && data.specLabel is string && data.specLabel.size() >= 2 && data.specLabel.size() <= 48
+        && data.qty is int && data.qty >= 1 && data.qty <= 20
+        && (data.totalAmount is int || data.totalAmount is float) && data.totalAmount >= 1 && data.totalAmount <= 500000
+        && data.status is string && data.status in ['reserved', 'cancelled']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isVerified()
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isVerified()
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'preferredFinish', 'updatedAt'])
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /preorders/{orderId} {
+      allow get: if isValidId(orderId) && isSignedIn() && existing().uid == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow create: if isValidId(orderId)
+        && isVerified()
+        && isValidPreorder(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().status == 'reserved'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(orderId)
+        && isVerified()
+        && existing().uid == request.auth.uid
+        && existing().status == 'reserved'
+        && isValidPreorder(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().customerEmail == existing().customerEmail
+        && incoming().modelName == existing().modelName
+        && incoming().finish == existing().finish
+        && incoming().specLabel == existing().specLabel
+        && incoming().qty == existing().qty
+        && incoming().totalAmount == existing().totalAmount
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && incoming().status == 'cancelled'
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(orderId) && isVerified() && existing().uid == request.auth.uid;
+    }
+  }
+}
